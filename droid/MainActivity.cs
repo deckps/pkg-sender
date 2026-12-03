@@ -574,6 +574,7 @@ public sealed class MainActivity : Activity
         _sendBtn.LayoutParameters = sbp;
         lay.AddView(_sendBtn);
         lay.AddView(FilledBtn("Enviar URL direta (RPI)", ShowDirectUrl));
+        lay.AddView(FilledBtn("Navegador", ShowLinkBrowser));
 
         _statusCard = new MaterialCardView(this);
         var scp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
@@ -2493,6 +2494,43 @@ public sealed class MainActivity : Activity
         Format = p.Format, IsFolder = p.IsFolder, Digest = p.Digest,
         IconData = p.IconData, Params = p.Params,
     };
+
+    void ShowLinkBrowser()
+    {
+        if (_busy) return;
+        var panel = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var address = new EditText(this) { Hint = "https://...", SingleLine = true };
+        var browser = new WebView(this);
+        browser.Settings.JavaScriptEnabled = true;
+        browser.Settings.DomStorageEnabled = true;
+        browser.SetWebViewClient(new WebViewClient());
+        panel.AddView(address);
+        panel.AddView(FilledBtn("Abrir", () => {
+            if (System.Uri.TryCreate(address.Text, UriKind.Absolute, out var u) &&
+                (u.Scheme == "https" || u.Scheme == "http")) browser.LoadUrl(u.AbsoluteUri);
+        }));
+        panel.AddView(browser, new LinearLayout.LayoutParams(-1, 0, 1f));
+        var dialog = new Android.App.Dialog(this);
+        panel.AddView(FilledBtn("Fechar", () => dialog.Dismiss()));
+        browser.SetDownloadListener(new LinkDownloadListener(url => RunOnUiThread(() => {
+            new Android.App.AlertDialog.Builder(this).SetTitle("Enviar download ao PS4?")
+                .SetMessage("O console precisa conseguir acessar o link diretamente.")
+                .SetNegativeButton("Cancelar", (sender, args) => { })
+                .SetPositiveButton("Enviar", (sender, args) => { dialog.Dismiss(); _ = SendDirectUrlAsync(url); }).Show();
+        })));
+        dialog.SetContentView(panel);
+        dialog.DismissEvent += (sender, args) => { browser.StopLoading(); browser.Destroy(); };
+        dialog.Show();
+        dialog.Window?.SetLayout(-1, -1);
+    }
+
+    sealed class LinkDownloadListener : Java.Lang.Object, IDownloadListener
+    {
+        readonly Action<string> send;
+        public LinkDownloadListener(Action<string> send) { this.send = send; }
+        public void OnDownloadStart(string? url, string? userAgent, string? contentDisposition, string? mimetype, long contentLength)
+        { if (!string.IsNullOrWhiteSpace(url)) send(url); }
+    }
 
     void ShowDirectUrl()
     {
