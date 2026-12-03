@@ -2499,7 +2499,8 @@ public sealed class MainActivity : Activity
     {
         if (_busy) return;
         var panel = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var address = new EditText(this) { Hint = "https://...", SingleLine = true };
+        var address = new EditText(this) { Hint = "https://..." };
+        address.SetSingleLine(true);
         var browser = new WebView(this);
         browser.Settings.JavaScriptEnabled = true;
         browser.Settings.DomStorageEnabled = true;
@@ -2535,7 +2536,8 @@ public sealed class MainActivity : Activity
     void ShowDirectUrl()
     {
         if (_busy) return;
-        var input = new EditText(this) { Hint = "https://.../arquivo.pkg", SingleLine = true };
+        var input = new EditText(this) { Hint = "https://.../arquivo.pkg" };
+        input.SetSingleLine(true);
         new Android.App.AlertDialog.Builder(this).SetTitle("URL direta do PKG")
             .SetView(input).SetNegativeButton("Cancelar", (sender, args) => { })
             .SetPositiveButton("Enviar", (sender, args) => { _ = SendDirectUrlAsync(input.Text ?? ""); }).Show();
