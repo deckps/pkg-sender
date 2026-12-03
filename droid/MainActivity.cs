@@ -28,7 +28,7 @@ using LoopDPI.Core;
 
 namespace PkgSender.Droid;
 
-    [Activity(Label = "LoopFlow", MainLauncher = true, Exported = true, Icon = "@drawable/logo")]
+    [Activity(Label = "LINK TEST", MainLauncher = true, Exported = true, Icon = "@drawable/logo")]
 public sealed class MainActivity : Activity
 {
     const int PickReq = 1001;
@@ -573,6 +573,7 @@ public sealed class MainActivity : Activity
         sbp.TopMargin = Dp(12);
         _sendBtn.LayoutParameters = sbp;
         lay.AddView(_sendBtn);
+        lay.AddView(FilledBtn("Enviar URL direta (RPI)", ShowDirectUrl));
 
         _statusCard = new MaterialCardView(this);
         var scp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
@@ -2493,6 +2494,36 @@ public sealed class MainActivity : Activity
         IconData = p.IconData, Params = p.Params,
     };
 
+    void ShowDirectUrl()
+    {
+        if (_busy) return;
+        var input = new EditText(this) { Hint = "https://.../arquivo.pkg", SingleLine = true };
+        new Android.App.AlertDialog.Builder(this).SetTitle("URL direta do PKG")
+            .SetView(input).SetNegativeButton("Cancelar", (sender, args) => { })
+            .SetPositiveButton("Enviar", (sender, args) => { _ = SendDirectUrlAsync(input.Text ?? ""); }).Show();
+    }
+
+    async Task SendDirectUrlAsync(string raw)
+    {
+        if (_busy) return;
+        string psIp = (_psIp?.Text ?? "").Trim();
+        if (!System.Net.IPAddress.TryParse(psIp, out _)) { Say("IP do console inválido"); return; }
+        if (!System.Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != "https" && uri.Scheme != "http"))
+        { Say("URL HTTP/HTTPS inválida"); return; }
+        _busy = true;
+        try
+        {
+            Say("Enviando URL ao RPI...");
+            AddLog("Direct URL: RPI request to " + psIp);
+            var (ok, reply) = await Ps4Installer.PushRpiAsync(psIp, uri.AbsoluteUri, "LINK TEST", null);
+            AddLog("Direct URL RPI accepted=" + ok + " reply=" + reply);
+            Say((ok ? "Pedido aceito — confira o PS4" : "RPI recusou o pedido") + "\n" + reply);
+        }
+        catch (Exception ex) { AddLog("Direct URL error: " + ex); Say("Erro de envio\n" + ex.Message); }
+        finally { _busy = false; }
+    }
+
     async Task<bool> SendOneAsync(string psIp, string pcIp, LibItem it)
     {
         try
@@ -2560,14 +2591,17 @@ public sealed class MainActivity : Activity
 
             var (ok, reply) = await Ps4Installer.PushRpiAsync(psIp, url, it.Title, iconUrl);
             string method = "rpi";
+            AddLog($"RPI accepted={ok} reply={reply}");
             if (!ok && isPs4 && pkg != null)
             {
                 _server.RegisterManifest("pkg", Ps4Installer.BuildManifest(url, it.Size, pkg.Digest));
                 var g = await Ps4Installer.PushGoldHenAsync(psIp, pcIp, _server.ManifestUrlFor(pcIp, "pkg"), pkg, ServerPort);
                 ok = g.Ok; reply = g.Reply; method = "goldhen";
+                AddLog($"GoldHEN accepted={ok} reply={reply}");
             }
             if (!ok)
             {
+                AddLog($"Install failed via {method}: {reply}");
                 SetState(it, "failed");
                 return false;
             }
@@ -2576,7 +2610,7 @@ public sealed class MainActivity : Activity
             SetState(it, downloaded ? "done" : "failed");
             return downloaded;
         }
-        catch { SetState(it, "failed"); return false; }
+        catch (Exception ex) { AddLog("Send error: " + ex); SetState(it, "failed"); return false; }
     }
 
     // ---------- test ----------
